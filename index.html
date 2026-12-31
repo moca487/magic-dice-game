@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>四色魔骰茶会 · 2.5D 策略走格子</title>
+    <script defer src="./assets/game-DIuNwDCi.js"></script>
+    <link rel="stylesheet" href="./assets/style-CZOTpI1I.css">
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas"></canvas>
+
+      <!-- 主菜单：极简角色与关卡选择大厅 -->
+      <section class="lobby-screen" id="lobby-screen">
+        <div class="lobby-panel">
+          <div class="lobby-header">
+            <h1>四色魔骰茶会</h1>
+          </div>
+
+          <div class="lobby-body">
+            <!-- 角色选择区（保留角色介绍） -->
+            <div class="lobby-section">
+              <div class="section-title">选择角色</div>
+              <div class="char-grid" id="lobby-char-grid"></div>
+            </div>
+
+            <!-- 章节与关卡选择区（仅大标题 + 2D 地图预览） -->
+            <div class="lobby-section">
+              <div class="chapters-wrap" id="lobby-chapters"></div>
+            </div>
+          </div>
+
+          <div class="lobby-footer">
+            <div class="difficulty-switch" id="lobby-difficulty-switch" role="radiogroup" aria-label="难度选择">
+              <button class="diff-btn easy selected" data-pick-diff="easy" type="button">简单</button>
+              <button class="diff-btn hard" data-pick-diff="hard" type="button">困难</button>
+            </div>
+            <button class="start-game-btn" id="btn-start-stage">
+              <span>开始挑战</span>
+              <svg class="btn-arrow-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- 游戏内顶部极简控制栏 -->
+      <header class="hud-top hidden" id="hud-top">
+        <div class="stage-center">
+          <div class="stage-top-row">
+            <div class="stage-title-group">
+              <span class="stage-pill" id="stage-pill">第零章 · STAGE 1</span>
+              <h1 id="stage-name">第 1 关 · 微风麦田小径</h1>
+              <span class="difficulty-pill easy" id="difficulty-pill">简单</span>
+              <span class="turn-pill" id="turn-pill">第 1 回合</span>
+            </div>
+
+            <div class="toolbar">
+              <button class="tool-btn" id="btn-lobby" title="返回选关大厅">选关</button>
+              <button class="tool-btn" id="btn-2dmap" title="打开本局 2D 平面地图（快捷键 M）">2D地图</button>
+              <button class="tool-btn" id="btn-camera" title="切换全景/跟随（支持左键拖拽移动、滚轮缩放、双击回中）">全景视角</button>
+              <button class="tool-btn" id="btn-speed" title="切换动画播放速度">1x 速度</button>
+              <button class="tool-btn" id="btn-mute" title="开关音效">音效开</button>
+              <button class="tool-btn" id="btn-guide" title="查看完整规则">规则</button>
+              <button class="tool-btn" id="btn-restart" title="重新开始本关">重开</button>
+            </div>
+          </div>
+
+          <div class="race-row">
+            <span class="race-mode-pill hidden" id="race-mode-pill">资源争夺 · 目标 10 点</span>
+            <div class="race-track" id="race-track" title="双人终点冲刺进度">
+              <div class="race-line"></div>
+              <div class="race-marker blue" id="race-player" style="left: 0%">
+                <img id="race-player-img" src="./assets/player-maid.png" alt="玩家进度" />
+              </div>
+              <div class="race-marker pink" id="race-ai" style="left: 0%">
+                <img id="race-ai-img" src="./assets/ai-angel.png" alt="电脑进度" />
+              </div>
+              <span class="race-goal" aria-label="终点">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="#d97706">
+                  <path d="M3 18h18l-1.5-10-4.5 4-3-6-3 6-4.5-4L3 18z" />
+                </svg>
+              </span>
+            </div>
+
+            <div class="color-legend">
+              <span><i class="dot" style="background:#10b981"></i>绿 D3</span>
+              <span><i class="dot" style="background:#3b82f6"></i>蓝 D4</span>
+              <span><i class="dot" style="background:#f59e0b"></i>橙 D6</span>
+              <span><i class="dot" style="background:#a855f7"></i>紫 D8</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- 回合提示横幅 -->
+      <div class="turn-banner hidden" id="turn-banner"></div>
+
+      <!-- 鼠标悬停格子详情浮卡 -->
+      <div class="tile-tooltip hidden" id="tile-tooltip"></div>
+
+      <!-- 移动骰子浮层 -->
+      <div class="dice-overlay hidden" id="dice-overlay">
+        <div class="dice-stage" id="dice-stage"></div>
+        <div class="dice-caption" id="dice-caption"></div>
+      </div>
+
+      <!-- 分叉选路弹窗 -->
+      <div class="modal-backdrop soft hidden" id="branch-modal">
+        <div class="modal-card branch-card">
+          <div class="branch-badge">命运分叉口</div>
+          <h2>选择前进路线</h2>
+          <p class="judge-sub" id="branch-sub"></p>
+          <div class="branch-options" id="branch-options"></div>
+        </div>
+      </div>
+
+      <!-- 中段检查点奖励弹窗 -->
+      <div class="modal-backdrop soft hidden" id="checkpoint-modal">
+        <div class="modal-card checkpoint-card">
+          <div class="checkpoint-badge">中段检查点 · 强制停止</div>
+          <h2>抵达中段检查点</h2>
+          <p class="judge-sub" id="checkpoint-sub"></p>
+          <div class="checkpoint-actions" id="checkpoint-actions">
+            <button class="cp-choice-btn extra" id="cp-btn-extra">
+              <strong>再走一回合</strong>
+              <small>本回合结束后立刻再获一次完整行动机会</small>
+            </button>
+            <button class="cp-choice-btn dice" id="cp-btn-dice">
+              <strong>获得 3 颗同种骰子</strong>
+              <small>从 D3 / D4 / D6 / D8 中任选一种立刻补充 3 颗</small>
+            </button>
+          </div>
+          <div class="judge-choices hidden" id="checkpoint-dice-choices"></div>
+        </div>
+      </div>
+
+      <!-- 好/坏/换位 强制判定弹窗（极简清晰版） -->
+      <div class="modal-backdrop soft hidden" id="judge-modal">
+        <div class="modal-card judge-card" id="judge-card">
+          <div class="judge-top-badges">
+            <span class="judge-badge" id="judge-badge">好事件</span>
+            <span class="bound-die-badge" id="judge-bound-badge">绿 D3</span>
+            <span class="resource-die-badge hidden" id="judge-resource-badge">+1 资源</span>
+          </div>
+          <h2 class="judge-main-title" id="judge-title">好事件</h2>
+          <p class="judge-effect-line" id="judge-preview-desc"></p>
+          <div class="judge-die-area" id="judge-die-area"></div>
+          <div class="judge-outcome hidden" id="judge-outcome"></div>
+          <div class="guarantee-bar hidden" id="judge-guarantee-bar"></div>
+          <div class="judge-choices" id="judge-choices"></div>
+        </div>
+      </div>
+
+      <!-- 中立事件：双人拼点对决舞台（极简清晰版） -->
+      <div class="modal-backdrop soft hidden" id="duel-modal">
+        <div class="modal-card duel-card">
+          <div class="judge-top-badges">
+            <span class="duel-badge">双人拼点</span>
+            <span class="bound-die-badge" id="duel-bound-badge">蓝 D4</span>
+            <span class="resource-die-badge hidden" id="duel-resource-badge">+1 资源</span>
+            <span class="transfer-die-badge hidden" id="duel-transfer-tip">厄运转移</span>
+          </div>
+          <h2 class="judge-main-title">拼点比大小</h2>
+          <div class="duel-arena">
+            <div class="duel-fighter">
+              <div class="duel-avatar blue" id="duel-left-avatar-ring">
+                <img id="duel-left-img" src="./assets/player-maid.png" alt="玩家" />
+              </div>
+              <div class="duel-name" id="duel-left-name">露娜</div>
+              <div class="duel-die-slot" id="duel-player-die"></div>
+              <div class="duel-score" id="duel-player-score"></div>
+            </div>
+
+            <div class="duel-vs">VS</div>
+
+            <div class="duel-fighter">
+              <div class="duel-avatar pink" id="duel-right-avatar-ring">
+                <img id="duel-right-img" src="./assets/ai-angel.png" alt="电脑" />
+              </div>
+              <div class="duel-name" id="duel-right-name">米娅</div>
+              <div class="duel-die-slot" id="duel-ai-die"></div>
+              <div class="duel-score" id="duel-ai-score"></div>
+            </div>
+          </div>
+          <div class="duel-summary hidden" id="duel-summary"></div>
+          <div class="guarantee-bar hidden" id="duel-guarantee-bar"></div>
+          <div class="judge-choices" id="duel-choices"></div>
+        </div>
+      </div>
+
+      <!-- 游戏内底部：双人信息面板（每种骰子占一行，无独立骰子区） -->
+      <footer class="hud-bottom hidden" id="hud-bottom">
+        <!-- 左侧：玩家信息与 4 行骰子（点击即掷） -->
+        <div class="player-panel" id="card-player">
+          <div class="player-panel-head">
+            <div class="avatar-ring blue" id="player-avatar-ring">
+              <img id="player-avatar-img" src="./assets/player-maid.png" alt="玩家" />
+            </div>
+            <div class="player-head-info">
+              <div class="player-name-row">
+                <span class="name" id="player-name">露娜</span>
+                <span class="role-badge blue" id="player-role-badge">玩家</span>
+                <span class="guarantee-pill ready" id="player-guarantee-pill" title="简单模式专属：判定或拼点时可任选一骰强制成功">必成 ×1</span>
+                <span class="pos-inline" id="player-pos">距终点 23 步</span>
+              </div>
+              <div class="action-hint" id="dock-hint">点击下方任意骰子掷出（快捷键 1~4）</div>
+            </div>
+          </div>
+          <div class="dice-rows" id="player-dice-rows"></div>
+        </div>
+
+        <!-- 右侧：电脑信息与 4 行骰子 -->
+        <div class="player-panel" id="card-ai">
+          <div class="player-panel-head right-head">
+            <div class="player-head-info right-align">
+              <div class="player-name-row right-align">
+                <span class="pos-inline" id="ai-pos">距终点 23 步</span>
+                <span class="role-badge pink" id="ai-role-badge">电脑 AI</span>
+                <span class="name" id="ai-name">米娅</span>
+              </div>
+              <div class="action-hint" id="ai-hint">对手骰子状态</div>
+            </div>
+            <div class="avatar-ring pink" id="ai-avatar-ring">
+              <img id="ai-avatar-img" src="./assets/ai-angel.png" alt="电脑" />
+            </div>
+          </div>
+          <div class="dice-rows" id="ai-dice-rows"></div>
+        </div>
+      </footer>
+
+      <!-- 2D 平面战术地图弹窗 -->
+      <div class="modal-backdrop hidden" id="minimap-modal">
+        <div class="modal-card minimap-card">
+          <div class="modal-head">
+            <h2 id="minimap-title">本局 2D 平面地图</h2>
+            <button class="close-btn" id="close-minimap" aria-label="关闭">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <div class="minimap-canvas-wrap">
+            <canvas id="minimap-canvas"></canvas>
+          </div>
+          <div class="minimap-legend">
+            <span><i class="mline" style="background:#64748b"></i>主路</span>
+            <span><i class="mline" style="background:#ef4444"></i>高危捷径</span>
+            <span><i class="mline" style="background:#10b981"></i>稳健长路</span>
+            <span><i class="mline" style="background:#0284c7"></i>等长岔路</span>
+            <span><i class="mline" style="background:#d97706"></i>终点圣道</span>
+            <span><i class="mline dashed"></i>传送回传</span>
+            <span>金钻=资源点格 / 门=资源闸门 / 回=中心回环 / 起=起点 / 终=终点 / 好=好事件 / 坏=坏事件 / 拼=拼点 / 传=传送 / 检=检查点 / 换=换位</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 规则图鉴弹窗 -->
+      <div class="modal-backdrop hidden" id="guide-modal">
+        <div class="modal-card guide-card">
+          <div class="modal-head">
+            <h2>四色魔骰走格子 · 完整规则</h2>
+            <button class="close-btn" id="close-guide" aria-label="关闭">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
+          </div>
+          <div class="guide-grid">
+            <div class="guide-section">
+              <h3>骰子、分级判定与拼点</h3>
+              <ul>
+                <li><strong>开局与补给</strong>：开局 4 种骰子各 <strong>3 颗</strong>（上限 5）。回合初有骰随机 <strong>+2 颗</strong>；无骰补 <strong>3 颗</strong>并跳过本回合。</li>
+                <li><strong>简单 / 困难难度</strong>：<strong>简单模式</strong>电脑较温和，且玩家角色每局拥有 <strong>1 次必成机会</strong>（判定或拼点时任选一骰强制成功）；<strong>困难模式</strong>为高强度精算电脑，且无必成机会。</li>
+                <li><strong>强弱分级判定</strong>：<strong>越好的事件需要越大点数</strong>（≥3→≥6）；<strong>越坏的事件躲避门槛越小</strong>（最惨仅需 ≥2 避开，轻度需 ≥5）。无骰直接失败。</li>
+                <li><strong>拼点平局双败</strong>：中立拼点若平局，视为<strong>两者都失败</strong>，双双承受坏事件。</li>
+                <li><strong>四色永久绑定</strong>：非一次性效果永久保留且仅绑定对应颜色骰子，踩同色好格可<strong>清除负面</strong>。</li>
+              </ul>
+            </div>
+            <div class="guide-section">
+              <h3>章节主题与操作提示</h3>
+              <ul>
+                <li><strong>第零章 · 翠风平原（1~3 关）</strong>：24→34→49 格（第 3 关为向内螺旋原野）。</li>
+                <li><strong>第一章 · 霜峰山脉（4~6 关）</strong>：不等长分叉（短道含传送格）、等长分叉（5~6 关）、中段检查点、拼点厄运转移；<strong>换位格仅第 5、6 关专属</strong>。</li>
+                <li><strong>第二章 · 无尽秘境（7~9 关）</strong>：循环地图 + 资源点争夺赛！带有金色菱钻标记的格子与原事件共存，判定成功（好事件成功 / 坏事件避险成功 / 拼点获胜）<strong>额外 +1 资源点</strong>，率先集齐 <strong>10 点</strong>获胜。</li>
+                <li><strong>第二章三大主题</strong>：第 7 关森林环道、第 8 关矿洞回廊、第 9 关海底螺旋（到达正中心结算后传送回起点）。按住<strong>鼠标左键拖拽</strong>可移动观察，按 <code>M</code> 打开 2D 地图。</li>
+                <li><strong>终章 · 万象回廊（第 10 关）</strong>：先在左区循环秘境中收集满 <strong>10 点资源</strong>解锁「资源闸门」，随后即可踏入右翼高台终点圣道，率先冲过终点圣坛夺冠；综合等长与不等长双分叉、传送格、双检查点、双空间换位格与拼点厄运转移。</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 胜负结算弹窗 -->
+      <div class="modal-backdrop hidden" id="gameover-modal">
+        <div class="modal-card gameover-card">
+          <div class="winner-spotlight">
+            <img id="winner-img" src="./assets/player-maid.png" alt="胜者" />
+          </div>
+          <div class="winner-badge" id="winner-badge">STAGE CLEAR</div>
+          <h2 id="winner-title">恭喜通关</h2>
+          <p id="winner-desc"></p>
+          <div class="stats-grid" id="winner-stats"></div>
+          <div class="gameover-actions">
+            <button class="secondary-btn" id="btn-back-lobby">返回选关</button>
+            <button class="secondary-btn" id="btn-play-again">再玩一局</button>
+            <button class="primary-btn hidden" id="btn-next-stage">
+              <span>下一关</span>
+              <svg class="btn-arrow-svg sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+                <polyline points="12 5 19 12 12 19"></polyline>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </body>
+</html>
